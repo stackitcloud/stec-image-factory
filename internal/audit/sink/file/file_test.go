@@ -60,9 +60,32 @@ func TestSinkRotatesBySize(t *testing.T) {
 
 	require.NoError(t, sink.Close())
 
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	assert.Greater(t, len(entries), 1, "rotation should have produced backup files")
+	// lumberjack compresses rotated backups in a background goroutine that
+	// Close does not wait for; wait until every backup is a finished .gz
+	// (lumberjack removes the uncompressed source only after the .gz is
+	// fully written), otherwise t.TempDir cleanup races with the compressor.
+	require.Eventually(t, func() bool {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return false
+		}
+
+		backups := 0
+
+		for _, e := range entries {
+			if e.Name() == "audit.log" {
+				continue
+			}
+
+			if !strings.HasSuffix(e.Name(), ".gz") {
+				return false
+			}
+
+			backups++
+		}
+
+		return backups > 0
+	}, 10*time.Second, 10*time.Millisecond, "rotation should have produced compressed backup files")
 }
 
 func readLines(t *testing.T, path string) []string {

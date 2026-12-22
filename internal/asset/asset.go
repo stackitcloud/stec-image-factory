@@ -267,7 +267,14 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 	}()
 
 	concurrencyLatency := time.Since(start)
-	logger.Info("building image asset", zap.Any("profile", prof), zap.String("version", versionString), zap.Duration("concurrency_latency", concurrencyLatency))
+	logger.Info(
+		"building image asset",
+		zap.String("platform", prof.Platform),
+		zap.String("arch", prof.Arch),
+		zap.Stringer("output", prof.Output.Kind),
+		zap.String("version", versionString),
+		zap.Duration("concurrency_latency", concurrencyLatency),
+	)
 	b.metricConcurrencyLatency.Observe(concurrencyLatency.Seconds())
 
 	if err := b.getBuildAsset(ctx, versionString, prof.Arch, artifacts.KindKernel, &prof.Input.Kernel); err != nil {
@@ -311,7 +318,14 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 	tmpDir.size = st.Size()
 
 	buildLatency := time.Since(start) - concurrencyLatency
-	logger.Info("finished building image asset", zap.Any("profile", prof), zap.String("version", versionString), zap.Duration("build_latency", buildLatency))
+	logger.Info(
+		"finished building image asset",
+		zap.String("platform", prof.Platform),
+		zap.String("arch", prof.Arch),
+		zap.Stringer("output", prof.Output.Kind),
+		zap.String("version", versionString),
+		zap.Duration("build_latency", buildLatency),
+	)
 	b.metricBuildLatency.Observe(buildLatency.Seconds())
 
 	return tmpDir, nil

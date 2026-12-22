@@ -12,7 +12,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/siderolabs/gen/xerrors"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
+	"go.uber.org/zap/zaptest/observer"
 
 	schematicfactory "github.com/siderolabs/image-factory/internal/schematic"
 	"github.com/siderolabs/image-factory/internal/schematic/storage"
@@ -203,6 +205,38 @@ func TestPutRetriesAfterConcurrentGetMiss(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for Put to retry after the Get miss")
 	}
+}
+
+func TestPutDoesNotLogSchematicContent(t *testing.T) {
+	t.Parallel()
+
+	cfg := &pkgschematic.Schematic{
+		Customization: pkgschematic.Customization{
+			EmbeddedMachineConfiguration: "machine:\n  token: super-secret-token\n",
+			ExtraKernelArgs:              []string{"secret-kernel-arg"},
+			Meta: []pkgschematic.MetaValue{
+				{Key: 10, Value: "secret-meta-value"},
+			},
+		},
+	}
+
+	storage := &blockingMissingGetStorage{
+		getStarted: make(chan struct{}),
+		releaseGet: make(chan struct{}),
+		putStarted: make(chan struct{}),
+	}
+
+	core, logs := observer.New(zap.DebugLevel)
+	factory := schematicfactory.NewFactory(zap.New(core), storage, schematicfactory.Options{})
+
+	id, err := factory.Put(t.Context(), cfg)
+	require.NoError(t, err)
+
+	entries := logs.All()
+	require.Len(t, entries, 1)
+	require.Equal(t, "schematic created", entries[0].Message)
+	require.Equal(t, id, entries[0].ContextMap()["id"])
+	require.NotContains(t, entries[0].ContextMap(), "customization")
 }
 
 func mustSchematicID(t *testing.T, cfg *pkgschematic.Schematic) string {

@@ -109,7 +109,7 @@ func (s *Factory) put(ctx context.Context, id string, cfg *schematic.Schematic) 
 
 		s.metricCreate.Inc()
 
-		logger.Info("schematic created", zap.String("id", id), zap.Any("customization", cfg.Customization))
+		logger.Info("schematic created", zap.String("id", id))
 
 		return cfg, nil
 	}

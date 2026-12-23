@@ -515,6 +515,9 @@ type SecureBootOptions struct {
 	// AWSKMS configures SecureBoot using AWS KMS.
 	AWSKMS AWSKMSProviderOptions `koanf:"awsKMS"`
 
+	// Vault signs the SecureBoot assets with HashiCorp Vault Transit keys.
+	Vault VaultProviderOptions `koanf:"vault"`
+
 	// STACKITKMS decrypts the file-based SecureBoot keys with STACKIT KMS.
 	STACKITKMS STACKITKMSProviderOptions `koanf:"stackitKMS"`
 
@@ -584,6 +587,21 @@ type STACKITKMSProviderOptions struct {
 
 	// KeyVersion is the version of the KMS key, defaults to 1.
 	KeyVersion int64 `koanf:"keyVersion"`
+}
+
+// VaultProviderOptions names the HashiCorp Vault Transit RSA keys the SecureBoot assets are signed with.
+//
+// The private keys stay in Vault; the signing certificate is read from secureBoot.file.signingCertPath.
+// Address and token are read from the Vault environment, VAULT_ADDR and VAULT_TOKEN.
+type VaultProviderOptions struct {
+	// Mount is the path of the Transit secrets engine.
+	Mount string `koanf:"mount"`
+
+	// SigningKeyName is the Transit RSA key used for signing boot assets.
+	SigningKeyName string `koanf:"signingKeyName"`
+
+	// PCRKeyName is the Transit RSA key used for PCR measurement.
+	PCRKeyName string `koanf:"pcrKeyName"`
 }
 
 // ArtifactsOptions defines the names and references of images used by the image factory.
@@ -1075,6 +1093,9 @@ var DefaultOptions = Options{
 	SecureBoot: SecureBootOptions{
 		STACKITKMS: STACKITKMSProviderOptions{
 			KeyVersion: 1,
+		},
+		Vault: VaultProviderOptions{
+			Mount: "transit",
 		},
 	},
 

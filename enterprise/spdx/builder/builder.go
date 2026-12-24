@@ -300,9 +300,10 @@ func (b *Builder) buildBundle(reqID string, sc *schematicpkg.Schematic, schemati
 	// request ID so build logs keep the request_id.
 	ctx := ctxlog.WithRequestID(context.Background(), reqID)
 
-	logger := ctxlog.Logger(ctx, b.logger).With(zap.String("schematic", schematicID), zap.String("version", versionTag), zap.String("arch", string(arch)))
+	logger := ctxlog.Logger(ctx, b.logger).With(zap.String("version", versionTag), zap.String("arch", string(arch)))
 
 	logger.Info("building SPDX bundle")
+	logger.Debug("building SPDX bundle details", zap.String("schematic", schematicID))
 
 	bundle := &Bundle{
 		// Name the document by the cache key, not the schematic: this bundle is

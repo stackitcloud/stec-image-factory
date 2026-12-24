@@ -275,6 +275,7 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 		zap.String("version", versionString),
 		zap.Duration("concurrency_latency", concurrencyLatency),
 	)
+	logger.Debug("building image asset profile", zap.Any("profile", prof), zap.String("version", versionString))
 	b.metricConcurrencyLatency.Observe(concurrencyLatency.Seconds())
 
 	if err := b.getBuildAsset(ctx, versionString, prof.Arch, artifacts.KindKernel, &prof.Input.Kernel); err != nil {
@@ -326,6 +327,7 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 		zap.String("version", versionString),
 		zap.Duration("build_latency", buildLatency),
 	)
+	logger.Debug("finished building image asset profile", zap.Any("profile", prof), zap.String("version", versionString))
 	b.metricBuildLatency.Observe(buildLatency.Seconds())
 
 	return tmpDir, nil

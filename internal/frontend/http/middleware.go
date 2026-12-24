@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/getkin/kin-openapi/routers"
@@ -88,8 +89,13 @@ func (m *RequestMiddleware) Wrap(h transport.Handler, access transport.AccessPol
 			state.ApplyCacheControlPin(sw)
 		}
 
+		loggedPath := r.URL.Path
+		if !logger.Core().Enabled(zap.DebugLevel) {
+			loggedPath = redactSchematicPath(loggedPath)
+		}
+
 		logger.Log(classification.Level, "request",
-			zap.String("method", r.Method), zap.String("path", r.URL.Path),
+			zap.String("method", r.Method), zap.String("path", loggedPath),
 			zap.Int("status", status), zap.Duration("duration", duration), zap.Error(err),
 		)
 
@@ -171,4 +177,42 @@ func errString(err error) string {
 	}
 
 	return ""
+}
+
+// redactSchematicPath replaces 64-character hex path segments (schematic IDs) with "[redacted]".
+func redactSchematicPath(path string) string {
+	if path == "" {
+		return path
+	}
+
+	segments := strings.Split(path, "/")
+	changed := false
+
+	for i, seg := range segments {
+		if isHex64(seg) {
+			segments[i] = "[redacted]"
+			changed = true
+		}
+	}
+
+	if !changed {
+		return path
+	}
+
+	return strings.Join(segments, "/")
+}
+
+func isHex64(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+
+	for i := range len(s) {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+
+	return true
 }

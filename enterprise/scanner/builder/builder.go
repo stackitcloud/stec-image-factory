@@ -490,11 +490,11 @@ func (b *Builder) scanAndCache(reqID string, principal authn.Principal, schemati
 	defer cancel()
 
 	logger := ctxlog.Logger(ctx, b.logger).With(
-		zap.String("schematic", schematicID),
 		zap.String("version", versionTag),
 		zap.String("arch", arch),
 	)
 	logger.Info("running vulnerability scan")
+	logger.Debug("running vulnerability scan details", zap.String("schematic", schematicID))
 
 	if _, err := semver.Parse(strings.TrimPrefix(versionTag, "v")); err != nil {
 		return cachedScan{}, fmt.Errorf("invalid version: %w", err)

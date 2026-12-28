@@ -447,7 +447,13 @@ func (f *Service) buildInstallImage(ctx context.Context, img requestedImage, con
 		ResolvedDependencies: dependencies,
 	}
 	f.reqLogger(ctx).Info("publishing installer image", zap.String("image", img.Name()), zap.String("version", versionTag), zap.Stringer("digest", indexDigest))
-	f.reqLogger(ctx).Debug("publishing installer image details", zap.String("image", img.Name()), zap.String("schematic", schematicID), zap.String("version", versionTag), zap.Stringer("digest", indexDigest))
+	f.reqLogger(ctx).Debug(
+		"publishing installer image details",
+		zap.String("image", img.Name()),
+		zap.String("schematic", schematicID),
+		zap.String("version", versionTag),
+		zap.Stringer("digest", indexDigest),
+	)
 
 	evidencePublisher := f.options.EvidencePublisher
 	if !InstallerEvidenceSupported(version) {

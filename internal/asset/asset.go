@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -306,7 +308,12 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 		return nil, err
 	}
 
-	tmpDir.assetPath, err = imgr.Execute(ctx, tmpDir.directoryPath, reporter.New())
+	var reporterOpts []reporter.Option
+	if !logger.Core().Enabled(zap.DebugLevel) {
+		reporterOpts = append(reporterOpts, reporter.WithLineFilter(redactImagerOutput))
+	}
+
+	tmpDir.assetPath, err = imgr.Execute(ctx, tmpDir.directoryPath, reporter.New(reporterOpts...))
 	if err != nil {
 		return nil, fmt.Errorf("error generating asset: %w", err)
 	}
@@ -354,3 +361,16 @@ func (b *Builder) Collect(ch chan<- prometheus.Metric) {
 }
 
 var _ prometheus.Collector = (*Builder)(nil)
+
+var schematicIDRegexp = regexp.MustCompile(`\b[0-9a-fA-F]{64}\b`)
+
+func redactImagerOutput(line string) string {
+	switch {
+	case strings.HasPrefix(line, "profile ready:"):
+		return "profile ready: [redacted]"
+	case strings.HasPrefix(line, "kernel command line:"):
+		return "kernel command line: [redacted]"
+	default:
+		return schematicIDRegexp.ReplaceAllString(line, "[redacted]")
+	}
+}

@@ -34,6 +34,7 @@ Running instances expose the rendered reference at `/llms.txt` and the canonical
 * [Air-gapped Deployment](docs/air-gapped.md)
 * [Cache](docs/cache.md)
 * [Developing Image Factory](docs/developing.md)
+* [Rebasing from Upstream](docs/rebasing.md)
 * [Helm Chart](docs/chart.md)
 
 ## License

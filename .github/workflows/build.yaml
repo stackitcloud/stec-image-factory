@@ -34,7 +34,7 @@ jobs:
 
   setup:
     name: setup
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || (vars.BUILD_PR_DIRTY == 'true' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       REGISTRY: ${{ steps.registry.outputs.REGISTRY }}
@@ -84,6 +84,7 @@ jobs:
 
   helm:
     name: push chart
+    if: github.event_name != 'pull_request'
     needs:
       - check
       - setup

@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -275,6 +277,7 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 		zap.String("version", versionString),
 		zap.Duration("concurrency_latency", concurrencyLatency),
 	)
+	logger.Debug("building image asset profile", zap.Any("profile", prof), zap.String("version", versionString))
 	b.metricConcurrencyLatency.Observe(concurrencyLatency.Seconds())
 
 	if err := b.getBuildAsset(ctx, versionString, prof.Arch, artifacts.KindKernel, &prof.Input.Kernel); err != nil {
@@ -305,7 +308,12 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 		return nil, err
 	}
 
-	tmpDir.assetPath, err = imgr.Execute(ctx, tmpDir.directoryPath, reporter.New())
+	var reporterOpts []reporter.Option
+	if !logger.Core().Enabled(zap.DebugLevel) {
+		reporterOpts = append(reporterOpts, reporter.WithLineFilter(redactImagerOutput))
+	}
+
+	tmpDir.assetPath, err = imgr.Execute(ctx, tmpDir.directoryPath, reporter.New(reporterOpts...))
 	if err != nil {
 		return nil, fmt.Errorf("error generating asset: %w", err)
 	}
@@ -326,6 +334,7 @@ func (b *Builder) build(ctx context.Context, prof profile.Profile, versionString
 		zap.String("version", versionString),
 		zap.Duration("build_latency", buildLatency),
 	)
+	logger.Debug("finished building image asset profile", zap.Any("profile", prof), zap.String("version", versionString))
 	b.metricBuildLatency.Observe(buildLatency.Seconds())
 
 	return tmpDir, nil
@@ -352,3 +361,16 @@ func (b *Builder) Collect(ch chan<- prometheus.Metric) {
 }
 
 var _ prometheus.Collector = (*Builder)(nil)
+
+var schematicIDRegexp = regexp.MustCompile(`\b[0-9a-fA-F]{64}\b`)
+
+func redactImagerOutput(line string) string {
+	switch {
+	case strings.HasPrefix(line, "profile ready:"):
+		return "profile ready: [redacted]"
+	case strings.HasPrefix(line, "kernel command line:"):
+		return "kernel command line: [redacted]"
+	default:
+		return schematicIDRegexp.ReplaceAllString(line, "[redacted]")
+	}
+}

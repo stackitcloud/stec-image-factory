@@ -14,6 +14,7 @@ import (
 
 	"github.com/siderolabs/go-debug"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"golang.org/x/sys/unix"
 
 	"github.com/siderolabs/image-factory/cmd/image-factory/cmd"
@@ -73,6 +74,15 @@ func runWithContext(ctx context.Context) error {
 	logger, err := cfg.Build()
 	if err != nil {
 		return fmt.Errorf("failed to initialize production logger: %w", err)
+	}
+
+	// Talos imager dumps the full profile YAML directly to os.Stderr via i.prof.Dump(os.Stderr).
+	// cfg.Build() has already captured the real os.Stderr for zap logs, so redirecting os.Stderr
+	// to os.DevNull above debug level suppresses that raw dump without affecting structured logs.
+	if logLevel.Value() > zapcore.DebugLevel {
+		if devNull, devNullErr := os.OpenFile(os.DevNull, os.O_WRONLY, 0); devNullErr == nil {
+			os.Stderr = devNull
+		}
 	}
 
 	logger.Debug("starting factory", zap.String("level", logLevel.String()), zap.Bool("enterprise", enterprise.Enabled()))

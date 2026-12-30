@@ -91,7 +91,8 @@ func (s *Factory) put(ctx context.Context, id string, cfg *schematic.Schematic) 
 		logger := ctxlog.Logger(dctx, s.logger)
 
 		if err := s.storage.Head(dctx, id); err == nil {
-			logger.Info("schematic already exists", zap.String("id", id))
+			logger.Info("schematic already exists")
+			logger.Debug("schematic already exists details", zap.String("id", id))
 
 			s.metricDuplicate.Inc()
 
@@ -109,7 +110,8 @@ func (s *Factory) put(ctx context.Context, id string, cfg *schematic.Schematic) 
 
 		s.metricCreate.Inc()
 
-		logger.Info("schematic created", zap.String("id", id))
+		logger.Info("schematic created")
+		logger.Debug("schematic created details", zap.String("id", id), zap.Any("customization", cfg.Customization))
 
 		return cfg, nil
 	}

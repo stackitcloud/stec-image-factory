@@ -265,14 +265,16 @@ func (f *Service) Manifest(ctx context.Context, request Request) (Location, erro
 
 	imageRepository := f.options.InternalRepository.Repo(f.options.InternalRepository.RepositoryStr(), img.Name(), schematicID)
 	// check if the asset has already been built
-	f.reqLogger(ctx).Info("heading installer image", zap.String("image", img.Name()), zap.String("schematic", schematicID),
+	f.reqLogger(ctx).Info("heading installer image", zap.String("image", img.Name()), zap.String("version", versionTag))
+	f.reqLogger(ctx).Debug("heading installer image details", zap.String("image", img.Name()), zap.String("schematic", schematicID),
 		zap.String("version", versionTag), zap.Stringer("ref", imageRepository.Tag(versionTag)))
 
 	extDesc, err := f.options.Puller.Head(ctx, imageRepository.Tag(versionTag))
 	if err == nil {
 		// The asset has already been built, so verify its completion signature.
 		indexRef := imageRepository.Digest(extDesc.Digest.String())
-		f.reqLogger(ctx).Info("verifying cached installer image", zap.String("image", img.Name()), zap.String("schematic", schematicID),
+		f.reqLogger(ctx).Info("verifying cached installer image", zap.String("image", img.Name()), zap.String("version", versionTag))
+		f.reqLogger(ctx).Debug("verifying cached installer image details", zap.String("image", img.Name()), zap.String("schematic", schematicID),
 			zap.String("version", versionTag), zap.Stringer("ref", indexRef))
 
 		signatureErr := f.options.Signer.VerifyImage(ctx, indexRef, f.options.Puller)
@@ -281,7 +283,9 @@ func (f *Service) Manifest(ctx context.Context, request Request) (Location, erro
 			return f.location(img.Name(), schematicID, "manifests", extDesc.Digest.String()), nil
 		}
 		// Log the signature verification error, but continue to rebuild the image.
-		f.reqLogger(ctx).Error("error verifying cached image signature", zap.String("image", img.Name()), zap.String("schematic", schematicID),
+		f.reqLogger(ctx).Error("error verifying cached image signature", zap.String("image", img.Name()),
+			zap.String("version", versionTag), zap.Error(signatureErr))
+		f.reqLogger(ctx).Debug("error verifying cached image signature details", zap.String("image", img.Name()), zap.String("schematic", schematicID),
 			zap.String("version", versionTag), zap.Error(signatureErr))
 	}
 
@@ -348,13 +352,15 @@ func (f *Service) resolveLatest(ctx context.Context, schematicID string) (string
 		}
 	}
 
-	f.reqLogger(ctx).Info("resolving latest tag to version", zap.String("schematic", schematicID), zap.String("version", versionTag))
+	f.reqLogger(ctx).Info("resolving latest tag to version", zap.String("version", versionTag))
+	f.reqLogger(ctx).Debug("resolving latest tag to version details", zap.String("schematic", schematicID), zap.String("version", versionTag))
 
 	return versionTag, nil
 }
 
 func (f *Service) buildInstallImage(ctx context.Context, img requestedImage, configuration *schematic.Schematic, version semver.Version, schematicID, versionTag string) (v1.Hash, error) {
-	f.reqLogger(ctx).Info("building installer image", zap.String("image", img.Name()), zap.String("schematic", schematicID), zap.String("version", versionTag))
+	f.reqLogger(ctx).Info("building installer image", zap.String("image", img.Name()), zap.String("version", versionTag))
+	f.reqLogger(ctx).Debug("building installer image details", zap.String("image", img.Name()), zap.String("schematic", schematicID), zap.String("version", versionTag))
 
 	startedOn := time.Now().UTC()
 	installerRepo := f.options.InternalRepository.Repo(f.options.InternalRepository.RepositoryStr(), img.Name(), schematicID)
@@ -440,7 +446,14 @@ func (f *Service) buildInstallImage(ctx context.Context, img requestedImage, con
 		BuilderVersion:       map[string]string{"tag": buildversion.Tag, "sha": buildversion.SHA},
 		ResolvedDependencies: dependencies,
 	}
-	f.reqLogger(ctx).Info("publishing installer image", zap.String("image", img.Name()), zap.String("schematic", schematicID), zap.String("version", versionTag), zap.Stringer("digest", indexDigest))
+	f.reqLogger(ctx).Info("publishing installer image", zap.String("image", img.Name()), zap.String("version", versionTag), zap.Stringer("digest", indexDigest))
+	f.reqLogger(ctx).Debug(
+		"publishing installer image details",
+		zap.String("image", img.Name()),
+		zap.String("schematic", schematicID),
+		zap.String("version", versionTag),
+		zap.Stringer("digest", indexDigest),
+	)
 
 	evidencePublisher := f.options.EvidencePublisher
 	if !InstallerEvidenceSupported(version) {

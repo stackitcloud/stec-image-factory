@@ -171,3 +171,49 @@ func (sink *middlewareAuditSink) snapshot() []audit.Record {
 
 	return append([]audit.Record(nil), sink.records...)
 }
+
+func TestRequestMiddlewareRedactsSchematicIDAtInfoLevel(t *testing.T) {
+	t.Parallel()
+
+	const schematicID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+	for _, test := range []struct {
+		name         string
+		level        zap.AtomicLevel
+		expectedPath string
+	}{
+		{
+			name:         "info level redacts schematic id",
+			level:        zap.NewAtomicLevelAt(zap.InfoLevel),
+			expectedPath: "/schematics/[redacted]",
+		},
+		{
+			name:         "debug level preserves schematic id",
+			level:        zap.NewAtomicLevelAt(zap.DebugLevel),
+			expectedPath: "/schematics/" + schematicID,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			core, logs := observer.New(test.level.Level())
+			middleware := httpfrontend.NewRequestMiddleware(zap.New(core), nil, nil, nil, nil)
+			handler := middleware.Wrap(
+				func(_ context.Context, w http.ResponseWriter, _ *http.Request, _ httprouter.Params) error {
+					w.WriteHeader(http.StatusOK)
+
+					return nil
+				},
+				transport.AccessPublic, transport.ProtocolAPI,
+			)
+
+			recorder := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/schematics/"+schematicID, nil)
+			handler(recorder, req, nil)
+
+			entries := logs.FilterMessage("request").All()
+			require.Len(t, entries, 1)
+			require.Equal(t, test.expectedPath, entries[0].ContextMap()["path"])
+		})
+	}
+}

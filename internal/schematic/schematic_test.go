@@ -220,23 +220,54 @@ func TestPutDoesNotLogSchematicContent(t *testing.T) {
 		},
 	}
 
-	storage := &blockingMissingGetStorage{
-		getStarted: make(chan struct{}),
-		releaseGet: make(chan struct{}),
-		putStarted: make(chan struct{}),
-	}
+	t.Run("info level omits schematic id and content", func(t *testing.T) {
+		t.Parallel()
 
-	core, logs := observer.New(zap.DebugLevel)
-	factory := schematicfactory.NewFactory(zap.New(core), storage, schematicfactory.Options{})
+		storage := &blockingMissingGetStorage{
+			getStarted: make(chan struct{}),
+			releaseGet: make(chan struct{}),
+			putStarted: make(chan struct{}),
+		}
 
-	id, err := factory.Put(t.Context(), cfg)
-	require.NoError(t, err)
+		core, logs := observer.New(zap.InfoLevel)
+		factory := schematicfactory.NewFactory(zap.New(core), storage, schematicfactory.Options{})
 
-	entries := logs.All()
-	require.Len(t, entries, 1)
-	require.Equal(t, "schematic created", entries[0].Message)
-	require.Equal(t, id, entries[0].ContextMap()["id"])
-	require.NotContains(t, entries[0].ContextMap(), "customization")
+		_, err := factory.Put(t.Context(), cfg)
+		require.NoError(t, err)
+
+		entries := logs.All()
+		require.Len(t, entries, 1)
+		require.Equal(t, "schematic created", entries[0].Message)
+		require.NotContains(t, entries[0].ContextMap(), "id")
+		require.NotContains(t, entries[0].ContextMap(), "customization")
+	})
+
+	t.Run("debug level logs schematic id and content", func(t *testing.T) {
+		t.Parallel()
+
+		storage := &blockingMissingGetStorage{
+			getStarted: make(chan struct{}),
+			releaseGet: make(chan struct{}),
+			putStarted: make(chan struct{}),
+		}
+
+		core, logs := observer.New(zap.DebugLevel)
+		factory := schematicfactory.NewFactory(zap.New(core), storage, schematicfactory.Options{})
+
+		id, err := factory.Put(t.Context(), cfg)
+		require.NoError(t, err)
+
+		entries := logs.All()
+		require.Len(t, entries, 2)
+		require.Equal(t, "schematic created", entries[0].Message)
+		require.NotContains(t, entries[0].ContextMap(), "id")
+		require.NotContains(t, entries[0].ContextMap(), "customization")
+
+		require.Equal(t, "schematic created details", entries[1].Message)
+		require.Equal(t, zap.DebugLevel, entries[1].Level)
+		require.Equal(t, id, entries[1].ContextMap()["id"])
+		require.Contains(t, entries[1].ContextMap(), "customization")
+	})
 }
 
 func mustSchematicID(t *testing.T, cfg *pkgschematic.Schematic) string {

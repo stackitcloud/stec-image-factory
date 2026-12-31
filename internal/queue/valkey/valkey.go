@@ -40,6 +40,9 @@ const (
 var (
 	unlockScript  = redis.NewScript(`if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0`)
 	refreshScript = redis.NewScript(`if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("PEXPIRE", KEYS[1], ARGV[2]) end return 0`)
+
+	// errNoMessage is returned by next if no request is waiting.
+	errNoMessage = errors.New("no request waiting")
 )
 
 // Options configures the Valkey broker.
@@ -114,8 +117,10 @@ func (b *Broker) ensureGroup(ctx context.Context) error {
 }
 
 // keepAlive runs fn periodically, several times per recovery timeout, until stop is called.
-func (b *Broker) keepAlive(fn func(ctx context.Context) error) (stop func()) {
-	ctx, cancel := context.WithCancel(context.Background())
+//
+// It keeps running if ctx is canceled, only stop ends it.
+func (b *Broker) keepAlive(ctx context.Context, fn func(ctx context.Context) error) (stop func()) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan struct{})
 
 	go func() {
@@ -190,6 +195,9 @@ func (b *Broker) ConsumeRequests(ctx context.Context, concurrency int, handler f
 
 		if err == nil {
 			message, err = b.next(ctx)
+			if errors.Is(err, errNoMessage) {
+				err = nil
+			}
 		}
 
 		if message == nil {
@@ -218,7 +226,7 @@ func (b *Broker) ConsumeRequests(ctx context.Context, concurrency int, handler f
 	}
 }
 
-// next returns a request abandoned by another worker, or else a new one.
+// next returns a request abandoned by another worker, or else a new one, or errNoMessage.
 func (b *Broker) next(ctx context.Context) (*redis.XMessage, error) {
 	for start := "0-0"; ; {
 		messages, cursor, err := b.client.XAutoClaim(ctx, &redis.XAutoClaimArgs{
@@ -255,14 +263,14 @@ func (b *Broker) next(ctx context.Context) (*redis.XMessage, error) {
 	}).Result()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
-			return nil, nil
+			return nil, errNoMessage
 		}
 
 		return nil, fmt.Errorf("error reading requests: %w", err)
 	}
 
 	if len(streams) == 0 || len(streams[0].Messages) == 0 {
-		return nil, nil
+		return nil, errNoMessage
 	}
 
 	return &streams[0].Messages[0], nil
@@ -280,7 +288,7 @@ func (b *Broker) handleRequest(ctx context.Context, message redis.XMessage, hand
 		return
 	}
 
-	stop := b.keepAlive(func(ctx context.Context) error {
+	stop := b.keepAlive(ctx, func(ctx context.Context) error {
 		return b.client.XClaimJustID(ctx, &redis.XClaimArgs{
 			Stream:   b.options.RequestQueue,
 			Group:    group,
@@ -406,18 +414,19 @@ func (b *Broker) TryLock(ctx context.Context, key string) (func(), bool, error) 
 		return nil, false, fmt.Errorf("error taking lock: %w", err)
 	}
 
-	stop := b.keepAlive(func(ctx context.Context) error {
+	stop := b.keepAlive(ctx, func(ctx context.Context) error {
 		return refreshScript.Run(ctx, b.client, []string{name}, token, ttl.Milliseconds()).Err()
 	})
 
 	return func() {
 		stop()
 
-		ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
+		// the caller's context might already be canceled
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opTimeout)
 		defer cancel()
 
 		// if this fails, the lock expires
-		unlockScript.Run(ctx, b.client, []string{name}, token) //nolint:errcheck
+		unlockScript.Run(unlockCtx, b.client, []string{name}, token) //nolint:errcheck
 	}, true, nil
 }
 

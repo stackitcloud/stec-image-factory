@@ -512,7 +512,8 @@ including the time the request spends in the queue.
 - **Env:** `QUEUE_RECOVERYTIMEOUT`
 
 RecoveryTimeout is the time after which the build request of a worker which stopped
-responding is taken over by another worker. Valkey only, RabbitMQ tracks the connection.
+responding is taken over by another worker.
+Valkey only, RabbitMQ tracks the connection.
 
 ---
 

@@ -409,7 +409,8 @@ type QueueOptions struct {
 	BuildTimeout time.Duration `koanf:"buildTimeout"`
 
 	// RecoveryTimeout is the time after which the build request of a worker which stopped
-	// responding is taken over by another worker. Valkey only, RabbitMQ tracks the connection.
+	// responding is taken over by another worker.
+	// Valkey only, RabbitMQ tracks the connection.
 	RecoveryTimeout time.Duration `koanf:"recoveryTimeout"`
 }
 
